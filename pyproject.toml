@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "helpdesk-ai-assistant"
+version = "1.0.0"
+description = "AI triage for IT help desk tickets with Claude: classify, suggest a fix from your knowledge base, draft a reply, and a technician approves it."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Michael Riveira" }]
+requires-python = ">=3.11"
+dependencies = ["anthropic>=2.14"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+helpdesk = "helpdesk.cli:main"
+
+[tool.setuptools]
+packages = ["helpdesk"]
+
+[tool.pytest.ini_options]
+pythonpath = [".", "tests"]
+testpaths = ["tests"]
