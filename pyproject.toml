@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "helpdesk-ai-assistant"
-version = "1.0.0"
+version = "1.0.1"
 description = "AI triage for IT help desk tickets with Claude: classify, suggest a fix from your knowledge base, draft a reply, and a technician approves it."
 readme = "README.md"
 license = { text = "MIT" }
