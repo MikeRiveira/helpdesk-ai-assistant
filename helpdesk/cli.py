@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import textwrap
 from datetime import datetime
@@ -19,10 +20,25 @@ from .triage import Ticket, TriageError, triage_with_claude
 ROOT = Path(__file__).resolve().parent.parent
 
 
+class TicketFileError(Exception):
+    pass
+
+
 def load_tickets(path: Path) -> list[Ticket]:
     if path.suffix.lower() == ".json":
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return [Ticket(**{k: str(v) for k, v in row.items() if k in Ticket.__dataclass_fields__}) for row in data]
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError as e:
+            raise TicketFileError(f"{path.name} isn't valid JSON: {e}") from e
+        if not isinstance(data, list):
+            raise TicketFileError(f"{path.name} should hold a list of tickets")
+        tickets = []
+        for n, row in enumerate(data, 1):
+            if not isinstance(row, dict) or not all(row.get(k) not in (None, "") for k in ("id", "subject")):
+                raise TicketFileError(f"{path.name}: ticket {n} needs at least an id and a subject")
+            fields = {k: str(v) for k, v in row.items() if k in Ticket.__dataclass_fields__}
+            tickets.append(Ticket(**{"body": "", **fields}))
+        return tickets
     text = path.read_text(encoding="utf-8")
     subject, _, body = text.partition("\n")
     return [Ticket(id=path.stem, subject=subject.removeprefix("Subject:").strip(), body=body.strip())]
@@ -48,6 +64,12 @@ def show(ticket: Ticket, result) -> str:
     return "\n".join(lines)
 
 
+def outbox_name(ticket_id: str) -> str:
+    """A safe file name for a ticket id that came from outside, so '../x' can't write outside the outbox."""
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", ticket_id).strip("._") or "ticket"
+    return name[:100] + ".txt"
+
+
 def review(result, outbox: Path, ask=input) -> str:
     """Approve, edit or reject the draft. Approved replies are saved for the technician to send."""
     while True:
@@ -63,7 +85,7 @@ def review(result, outbox: Path, ask=input) -> str:
             choice = "a"
         if choice == "a":
             outbox.mkdir(parents=True, exist_ok=True)
-            path = outbox / f"{result.ticket_id}.txt"
+            path = outbox / outbox_name(result.ticket_id)
             path.write_text(f"Ticket {result.ticket_id} · approved {datetime.now():%Y-%m-%d %H:%M}\n\n{result.draft_reply}\n",
                             encoding="utf-8")
             return f"approved, saved to {path}"
@@ -84,7 +106,11 @@ def main(argv: list[str] | None = None, client=None, ask=input) -> int:
     args = p.parse_args(argv)
 
     articles = load(args.kb)
-    tickets = [t for t in load_tickets(args.tickets) if not args.only or t.id == args.only]
+    try:
+        tickets = [t for t in load_tickets(args.tickets) if not args.only or t.id == args.only]
+    except (OSError, TicketFileError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
     if not tickets:
         print("error: no tickets found", file=sys.stderr)
         return 2

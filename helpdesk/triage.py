@@ -6,6 +6,7 @@ approves, edits or rejects it, and nothing is sent anywhere by this code.
 
 from __future__ import annotations
 
+import html
 import json
 import re
 from dataclasses import asdict, dataclass, field
@@ -56,8 +57,15 @@ Rules:
 REDACTIONS = [
     (re.compile(r"\b\d{3}-\d{2}-\d{4}\b"), "[SSN removed]"),
     (re.compile(r"\b(?:\d[ -]?){13,16}\b"), "[card or account number removed]"),
-    (re.compile(r"(?i)\b(password|passcode|pin)\s*(is|:|=)\s*\S+"), r"\1 \2 [removed]"),
+    (re.compile(r"(?i)\b(password|passcode|passwd|pwd|pw|pin)\s*(is|:|=)\s*\S+"), r"\1 \2 [removed]"),
 ]
+
+# Tags the prompt uses to fence data. Ticket and article text can't open or close them.
+FENCE_TAG = re.compile(r"(?i)<\s*/?\s*(ticket|knowledge_base|article)\b[^>]*>")
+
+
+def fence(text: str) -> str:
+    return FENCE_TAG.sub(lambda m: m.group(0).replace("<", "&lt;").replace(">", "&gt;"), text)
 
 
 @dataclass
@@ -106,7 +114,9 @@ def redact(text: str) -> tuple[str, int]:
 
 def build_prompt(ticket: Ticket, articles: list[Article]) -> tuple[str, int]:
     text, removed = redact(ticket.as_text())
-    kb = "\n\n".join(f'<article id="{a.id}" title="{a.title}">\n{a.body}\n</article>' for a in articles) \
+    text = fence(text)
+    kb = "\n\n".join(
+        f'<article id="{html.escape(a.id)}" title="{html.escape(a.title)}">\n{fence(a.body)}\n</article>' for a in articles) \
         or "(no matching articles)"
     return (f"<knowledge_base>\n{kb}\n</knowledge_base>\n\n<ticket>\n{text}\n</ticket>\n\n"
             "Triage this ticket."), removed

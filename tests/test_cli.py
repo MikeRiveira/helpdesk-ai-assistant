@@ -42,3 +42,21 @@ def test_text_ticket_file(tmp_path, capsys):
     path.write_text("Subject: Outlook crashing\nOutlook closes every time I open it.\n")
     assert main([str(path), "--demo"]) == 0
     assert "Ticket t-77: Outlook crashing" in capsys.readouterr().out
+
+
+def test_outbox_file_name_cannot_escape_the_folder(tmp_path):
+    tickets = tmp_path / "t.json"
+    tickets.write_text(json.dumps([{"id": "../../evil", "subject": "Printer jam", "body": "Paper stuck"}]))
+    outbox = tmp_path / "outbox"
+    assert main([str(tickets), "--demo", "--review", "--outbox", str(outbox)], ask=lambda _: "a") == 0
+    assert [p.name for p in outbox.iterdir()] == ["evil.txt"]
+    assert not (tmp_path.parent / "evil.txt").exists()
+
+
+def test_bad_ticket_file_is_a_clean_error(tmp_path, capsys):
+    tickets = tmp_path / "t.json"
+    tickets.write_text(json.dumps([{"subject": "no id"}]))
+    assert main([str(tickets), "--demo"]) == 2
+    assert "needs at least an id and a subject" in capsys.readouterr().err
+    tickets.write_text("not json")
+    assert main([str(tickets), "--demo"]) == 2
